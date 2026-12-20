@@ -511,6 +511,14 @@ def _safe_translate(text, lang, stats=None):
     return translate_text(text, lang, stats=stats)
 
 
+# Bump whenever a change to this file changes how the PDF looks or what it may
+# include. It is part of the source fingerprint (tasks._fingerprint), so every
+# language's PDF is rebuilt with the new code (from cached translations;
+# nothing is re-translated). Without it, a PDF built by older code stays
+# "Up to Date" until someone edits a page.
+# 2: private images and non-public files are no longer included.
+PDF_RENDER_VERSION = 2
+
 # ─────────────────────────────────────────────────────────────────────────────
 # MARKDOWN / HTML CONTENT PROCESSING
 # ─────────────────────────────────────────────────────────────────────────────
@@ -549,7 +557,11 @@ def _md_to_html(text):
 
 
 def _inline_images(html):
-    """Ensure images work in PDF by resolving local paths to file:// paths."""
+    """Ensure images work in PDF by resolving local paths to file:// paths.
+
+    The PDF is public, so only the site's public files are used. A private
+    image is left out (guests can't see it on the page either), even though
+    the build itself runs as Administrator and could read it."""
     if not html:
         return html
     from frappe.core.doctype.file.utils import find_file_by_url
@@ -558,6 +570,9 @@ def _inline_images(html):
     for img in soup.find_all("img"):
         src = img.get("src")
         if not src or src.startswith("data:"):
+            continue
+        if _is_private_url(src):
+            img.decompose()
             continue
 
         fallback = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -569,26 +584,19 @@ def _inline_images(html):
             if not real_src.startswith("http") or real_src.startswith(frappe.utils.get_url()):
                 url_path = urlparse(real_src).path
                 file_doc = find_file_by_url(url_path)
-                if file_doc and os.path.exists(file_doc.get_full_path()):
-                    resolved_path = os.path.abspath(file_doc.get_full_path())
+                if file_doc and not file_doc.is_private:
+                    resolved_path = _public_file_path(file_doc.get_full_path())
 
             if not resolved_path and real_src.startswith("/files/"):
                 fname = real_src.split("/")[-1]
-                path = frappe.get_site_path("public", "files", fname)
-                if os.path.exists(path):
-                    resolved_path = os.path.abspath(path)
-                else:
-                    alt_path = os.path.join(frappe.get_site_path(), "public", "files", fname)
-                    if os.path.exists(alt_path):
-                        resolved_path = os.path.abspath(alt_path)
+                resolved_path = _public_file_path(frappe.get_site_path("public", "files", fname))
 
             if resolved_path:
                 img["src"] = f"file://{resolved_path}"
-            else:
-                if not real_src.startswith("/") and not real_src.startswith("http"):
-                    test_path = frappe.get_site_path("public", real_src)
-                    if os.path.exists(test_path):
-                        img["src"] = f"file://{os.path.abspath(test_path)}"
+            elif not real_src.startswith("/") and not real_src.startswith("http"):
+                test_path = _public_file_path(frappe.get_site_path("public", real_src))
+                if test_path:
+                    img["src"] = f"file://{test_path}"
 
         except Exception as e:
             frappe.log_error(title="Wiki PDF Image Error", message=f"Image resolution error for {src}: {str(e)}")
@@ -972,16 +980,66 @@ def _wrap(body, lang_code="en"):
 # RENDERING (WeasyPrint)
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Fonts for the Wiki Style Settings font (its stylesheet, and the font files
+# that stylesheet points to). No other web address is loaded.
+_ALLOWED_FONT_HOSTS = ("fonts.googleapis.com", "fonts.gstatic.com")
+
+
+def _public_files_dir():
+    return os.path.realpath(frappe.get_site_path("public", "files"))
+
+
+def _public_file_path(path):
+    """The real path of `path` if it is a file in the site's public files
+    folder (symlinks and ../ resolved), else None."""
+    if not path:
+        return None
+    real = os.path.realpath(path)
+    base = _public_files_dir()
+    if os.path.commonpath([real, base]) == base and os.path.isfile(real):
+        return real
+    return None
+
+
+def _is_private_url(src):
+    path = urlparse(unquote(src).strip()).path
+    return "/private/" in f"/{path.lstrip('/')}"
+
+
+def _pdf_url_fetcher(url, *args, **kwargs):
+    """Everything WeasyPrint loads while rendering (images, stylesheets,
+    fonts, attachments) goes through here. Wiki pages are written by
+    editors, but the PDF is public and built as Administrator, so a page
+    must not be able to pull other server files (site_config.json, private
+    files) or internal addresses into it. Allowed: embedded data, the site's
+    public files, and the style font from Google Fonts."""
+    from weasyprint import default_url_fetcher
+
+    parsed = urlparse(url)
+    scheme = parsed.scheme.lower()
+    if scheme == "data":
+        return default_url_fetcher(url, *args, **kwargs)
+    if scheme == "file":
+        path = _public_file_path(unquote(parsed.path))
+        if path:
+            return default_url_fetcher(f"file://{path}", *args, **kwargs)
+    elif scheme == "https" and (parsed.hostname or "").lower() in _ALLOWED_FONT_HOSTS:
+        return default_url_fetcher(url, *args, **kwargs)
+    raise ValueError(f"Wiki PDF: resource not allowed in the PDF: {url[:200]}")
+
+
 def _render_pdf(html):
     """Render an HTML string to PDF bytes via WeasyPrint.
 
     Replaces the old wkhtmltopdf/pdfkit call — wkhtmltopdf's patched-Qt
     WebKit could not correctly shape several Indic scripts (Kannada, Odia)
     regardless of font availability; WeasyPrint's Pango/HarfBuzz-based
-    shaping renders them correctly (confirmed on the production server)."""
+    shaping renders them correctly (confirmed on the production server).
+
+    Resources are loaded only through _pdf_url_fetcher."""
     from weasyprint import HTML
 
-    return HTML(string=html, base_url=frappe.get_site_path()).write_pdf()
+    return HTML(string=html, base_url=frappe.get_site_path(), url_fetcher=_pdf_url_fetcher).write_pdf()
 
 
 def _add_page_numbers(pdf_bin, skip_first=False, skip_last=False, skip_count=1):
