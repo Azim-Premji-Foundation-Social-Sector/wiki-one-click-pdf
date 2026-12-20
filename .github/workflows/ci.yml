@@ -19,9 +19,9 @@ jobs:
     name: Lint (ruff, semgrep)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -70,13 +70,13 @@ jobs:
           --health-interval=5s --health-timeout=2s --health-retries=20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
 
@@ -86,9 +86,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends mariadb-client libpango-1.0-0 libpangoft2-1.0-0
 
       - name: Configure MariaDB
-        run: >-
-          mariadb -h 127.0.0.1 -P 3306 -u root -proot -e
-          "SET GLOBAL character_set_server = 'utf8mb4'; SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
+        # The runner's client requires SSL by default; the test server has none.
+        # ~/.my.cnf also covers the mariadb calls bench makes (new-site).
+        run: |
+          printf '[client]\nskip-ssl\n' > ~/.my.cnf
+          mariadb -h 127.0.0.1 -P 3306 -u root -proot -e \
+            "SET GLOBAL character_set_server = 'utf8mb4'; SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
 
       - name: Set up bench
         run: |
@@ -105,6 +108,8 @@ jobs:
           bench new-site --db-root-password root --admin-password admin --mariadb-user-host-login-scope='%' test_site
           bench --site test_site install-app wiki_pdf
           bench --site test_site set-config allow_tests true
+          # Website pages read the built asset list (CSS/JS bundles).
+          bench build
 
       - name: Run tests
         working-directory: /home/runner/frappe-bench
