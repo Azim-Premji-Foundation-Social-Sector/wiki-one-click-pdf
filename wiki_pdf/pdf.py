@@ -530,7 +530,8 @@ def _safe_translate(text, lang, stats=None):
 # nothing is re-translated). Without it, a PDF built by older code stays
 # "Up to Date" until someone edits a page.
 # 2: private images and non-public files are no longer included.
-PDF_RENDER_VERSION = 2
+# 3: bundled Latin font, so English lines stay justified in Chrome.
+PDF_RENDER_VERSION = 3
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MARKDOWN / HTML CONTENT PROCESSING
@@ -814,16 +815,24 @@ LANG_SCRIPT_FONT = {
 }
 
 
+# Bundled Latin font, used when the Wiki Style Settings font isn't on the
+# server (e.g. Tahoma). Without it the next font in the list, an Indian-script
+# font, drew the spaces and punctuation of English text while a system font
+# drew the letters, and Chrome's PDF viewer showed those lines unjustified.
+LATIN_FONT = "'Noto Sans'"
+
+
 def _font_family_for(lang_code, latin_family=None):
     """Font list for a language's PDF: its own script font first (see
     LANG_SCRIPT_FONT), then the Wiki Style Settings font for English words,
-    then the other scripts. English: the style font first."""
+    then the bundled Latin font, then the other scripts. English: the style
+    font first."""
     scripts = [f.strip() for f in SCRIPT_FONTS.split(",")]
     primary = LANG_SCRIPT_FONT.get(lang_code)
     if primary:
-        order = [primary, latin_family] + [f for f in scripts if f != primary]
+        order = [primary, latin_family, LATIN_FONT] + [f for f in scripts if f != primary]
     else:
-        order = [latin_family] + scripts
+        order = [latin_family, LATIN_FONT] + scripts
     return ", ".join(f for f in order if f) + ", sans-serif"
 
 
@@ -917,7 +926,12 @@ def _embedded_font_face_css():
     script-specific."""
     font_dir = os.path.join(os.path.dirname(__file__), "public", "fonts")
     faces = []
-    for family, weight, fname in [
+    for family, weight, fname, *style in [
+        # Latin (English) text: see LATIN_FONT.
+        ("Noto Sans", "normal", "NotoSans-Regular.ttf"),
+        ("Noto Sans", "bold", "NotoSans-Bold.ttf"),
+        ("Noto Sans", "normal", "NotoSans-Italic.ttf", "italic"),
+        ("Noto Sans", "bold", "NotoSans-BoldItalic.ttf", "italic"),
         ("Noto Sans Oriya", "normal", "NotoSansOriya-Regular.ttf"),
         ("Noto Sans Oriya", "bold", "NotoSansOriya-Bold.ttf"),
         # Meetei Mayek (Manipuri) and Ol Chiki (Santali) have no system font at
@@ -953,6 +967,7 @@ def _embedded_font_face_css():
                 encoded = base64.b64encode(f.read()).decode()
             faces.append(
                 f"@font-face {{ font-family: '{family}'; font-weight: {weight}; "
+                f"font-style: {style[0] if style else 'normal'}; "
                 f"src: url(data:font/truetype;base64,{encoded}) format('truetype'); }}"
             )
         except FileNotFoundError:
