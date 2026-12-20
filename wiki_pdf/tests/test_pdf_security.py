@@ -49,7 +49,14 @@ def make_image(is_private):
 class TestPdfUrlFetcher(TestCase):
 	def assertBlocked(self, url):
 		with self.assertRaises(ValueError, msg=url):
-			pdf._pdf_url_fetcher(url)
+			pdf._allowed_pdf_url(url)
+		with self.assertRaises(ValueError, msg=url):
+			self.fetch(url)
+
+	@staticmethod
+	def fetch(url):
+		fetcher = pdf._pdf_url_fetcher()
+		return fetcher.fetch(url) if hasattr(fetcher, "fetch") else fetcher(url)
 
 	def test_blocks_server_files(self):
 		site = os.path.realpath(frappe.get_site_path())
@@ -75,9 +82,9 @@ class TestPdfUrlFetcher(TestCase):
 
 	def test_allows_public_files_and_data(self):
 		public = make_image(is_private=0)
-		result = pdf._pdf_url_fetcher(f"file://{os.path.realpath(public.get_full_path())}")
+		result = self.fetch(f"file://{os.path.realpath(public.get_full_path())}")
 		self.assertEqual(self._body(result), PNG)
-		result = pdf._pdf_url_fetcher("data:image/png;base64," + base64.b64encode(PNG).decode())
+		result = self.fetch("data:image/png;base64," + base64.b64encode(PNG).decode())
 		self.assertEqual(self._body(result), PNG)
 
 	@staticmethod
@@ -85,7 +92,7 @@ class TestPdfUrlFetcher(TestCase):
 		# dict (older WeasyPrint) or URLFetcherResponse (69+)
 		if isinstance(result, dict):
 			return result.get("string") or result["file_obj"].read()
-		return result.read() if hasattr(result, "read") else result.string
+		return result.read()
 
 	def test_rendered_pdf_never_embeds_server_files(self):
 		site = os.path.realpath(frappe.get_site_path())

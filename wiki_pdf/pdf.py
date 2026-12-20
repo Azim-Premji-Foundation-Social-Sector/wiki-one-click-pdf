@@ -1019,26 +1019,52 @@ def _is_private_url(src):
     return "/private/" in f"/{path.lstrip('/')}"
 
 
-def _pdf_url_fetcher(url, *args, **kwargs):
-    """Everything WeasyPrint loads while rendering (images, stylesheets,
-    fonts, attachments) goes through here. Wiki pages are written by
+def _allowed_pdf_url(url):
+    """`url` (normalised) if the PDF may load it, else ValueError.
+
+    Everything WeasyPrint loads while rendering (images, stylesheets,
+    fonts, attachments) is checked here. Wiki pages are written by
     editors, but the PDF is public and built as Administrator, so a page
     must not be able to pull other server files (site_config.json, private
     files) or internal addresses into it. Allowed: embedded data, the site's
     public files, and the style font from Google Fonts."""
-    from weasyprint import default_url_fetcher
-
     parsed = urlparse(url)
     scheme = parsed.scheme.lower()
     if scheme == "data":
-        return default_url_fetcher(url, *args, **kwargs)
+        return url
     if scheme == "file":
         path = _public_file_path(unquote(parsed.path))
         if path:
-            return default_url_fetcher(f"file://{path}", *args, **kwargs)
+            return f"file://{path}"
     elif scheme == "https" and (parsed.hostname or "").lower() in _ALLOWED_FONT_HOSTS:
-        return default_url_fetcher(url, *args, **kwargs)
+        return url
     raise ValueError(f"Wiki PDF: resource not allowed in the PDF: {url[:200]}")
+
+
+def _pdf_url_fetcher():
+    """A WeasyPrint url_fetcher that only loads what _allowed_pdf_url allows.
+
+    WeasyPrint 69+ wants a URLFetcher instance (70 no longer accepts a plain
+    function); older versions only take a function. Redirects are off, so an
+    allowed address can't send the request somewhere else."""
+    try:
+        from weasyprint.urls import URLFetcher
+    except ImportError:  # WeasyPrint < 69
+        URLFetcher = None
+
+    if URLFetcher is None:
+        from weasyprint import default_url_fetcher
+
+        def fetch(url, *args, **kwargs):
+            return default_url_fetcher(_allowed_pdf_url(url), *args, **kwargs)
+
+        return fetch
+
+    class _PublicOnlyFetcher(URLFetcher):
+        def fetch(self, url, headers=None):
+            return super().fetch(_allowed_pdf_url(url), headers)
+
+    return _PublicOnlyFetcher(allow_redirects=False)
 
 
 def _render_pdf(html):
@@ -1049,10 +1075,10 @@ def _render_pdf(html):
     regardless of font availability; WeasyPrint's Pango/HarfBuzz-based
     shaping renders them correctly (confirmed on the production server).
 
-    Resources are loaded only through _pdf_url_fetcher."""
+    Resources are loaded only through _pdf_url_fetcher (see _allowed_pdf_url)."""
     from weasyprint import HTML
 
-    return HTML(string=html, base_url=frappe.get_site_path(), url_fetcher=_pdf_url_fetcher).write_pdf()
+    return HTML(string=html, base_url=frappe.get_site_path(), url_fetcher=_pdf_url_fetcher()).write_pdf()
 
 
 def _add_page_numbers(pdf_bin, skip_first=False, skip_last=False, skip_count=1):
