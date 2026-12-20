@@ -116,3 +116,4 @@ jobs:
         # Only real test modules: wiki_pdf/test_*.py are scratch scripts.
         run: |
           bench --site test_site run-tests --module wiki_pdf.wiki_pdf.doctype.audio_topic.test_audio_topic
+          bench --site test_site run-tests --module wiki_pdf.tests.test_pdf_security

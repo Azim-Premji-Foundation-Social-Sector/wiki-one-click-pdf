@@ -3,7 +3,8 @@
 Freshness model
 ---------------
 * The *source fingerprint* is a hash of the sidebar structure plus every
-  included page's title and content hash (and TRANSLATION_CACHE_VERSION).
+  included page's title and content hash (and TRANSLATION_CACHE_VERSION,
+  the PDF-relevant style settings and pdf.PDF_RENDER_VERSION).
   A language's PDF is up to date only when the fingerprint it was built from
   (Wiki PDF Build.built_fingerprint) equals the current one.
 * Each build records when it read the wiki content (snapshot time). A build
@@ -262,6 +263,7 @@ def _fingerprint(sidebar, pages):
         p = pages.get(s.wiki_page)
         if p:
             items.append([s.parent_label or "", p.name, p.title or "", p.content_sha])
+    from wiki_pdf.pdf import PDF_RENDER_VERSION
     from wiki_pdf.wiki_pdf.doctype.wiki_style_settings.wiki_style_settings import pdf_style_signature
 
     payload = json.dumps(
@@ -272,6 +274,8 @@ def _fingerprint(sidebar, pages):
             # The PDF follows Wiki Style Settings: a style change re-creates the
             # PDFs (from cached translations; nothing is re-translated).
             "style": pdf_style_signature(),
+            # Renderer changes re-create the PDFs too (see pdf.PDF_RENDER_VERSION).
+            "render": PDF_RENDER_VERSION,
         },
         ensure_ascii=False,
     )
