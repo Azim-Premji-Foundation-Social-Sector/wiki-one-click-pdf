@@ -52,6 +52,9 @@
   "dark_link_hover_color",
   "section_sidebar",
   "number_sidebar_sections",
+  "section_ask",
+  "enable_ask",
+  "ask_agent",
   "section_custom",
   "custom_css"
  ],
@@ -342,6 +345,26 @@
    "description": "Show section numbers in the wiki sidebar: groups 1, 2, 3, pages under them 1.1, 1.2, the same numbering as the PDF. Wiki 3 sites."
   },
   {
+   "fieldname": "section_ask",
+   "fieldtype": "Section Break",
+   "label": "Ask (AI assistant)"
+  },
+  {
+   "fieldname": "enable_ask",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Show an Ask button",
+   "description": "An Ask button on every wiki page opens a chat that answers from the wiki, using a Frappe 16 Flow agent. Every message is a paid model call."
+  },
+  {
+   "fieldname": "ask_agent",
+   "fieldtype": "Data",
+   "label": "Flow Agent",
+   "depends_on": "eval:doc.enable_ask",
+   "mandatory_depends_on": "eval:doc.enable_ask",
+   "description": "Name of the Flow Agent that answers. It must be enabled, marked Public, and have no tools or sub-agents (guest chats run tools without approval)."
+  },
+  {
    "fieldname": "section_custom",
    "fieldtype": "Section Break",
    "label": "Advanced",
@@ -358,7 +381,7 @@
  "issingle": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-20 15:30:00.000000",
+ "modified": "2026-12-20 16:30:00.000000",
  "modified_by": "Administrator",
  "module": "Wiki PDF",
  "name": "Wiki Style Settings",

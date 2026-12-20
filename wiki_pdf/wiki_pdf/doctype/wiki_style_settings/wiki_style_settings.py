@@ -49,6 +49,11 @@ class WikiStyleSettings(Document):
         for field in ("font_size", "h1_font_size", "h2_font_size", "h3_font_size", "h4_font_size"):
             if (self.get(field) or 0) < 0:
                 frappe.throw(frappe._("{0} can't be negative.").format(self.meta.get_label(field)))
+        if self.enable_ask:
+            self.ask_agent = (self.ask_agent or "").strip()
+            problem = ask_agent_problem(self.ask_agent)
+            if problem:
+                frappe.throw(problem, title=frappe._("Ask button"))
 
     def on_update(self):
         frappe.cache().delete_value(CSS_CACHE_KEY)
@@ -78,6 +83,54 @@ def update_website_context(context):
         return {"head_html": (context.get("head_html") or "") + head}
 
 
+# Flow's built-in knowledge search tool (frappe/flow/tools/builtins.py)
+KNOWLEDGE_SEARCH_TOOL = "frappe/search_knowledge"
+
+
+def ask_agent_problem(agent):
+    """Why `agent` can't answer wiki visitors, or None if it can.
+
+    Visitors chat as Guest through Flow's guest API (Frappe 16), and a guest
+    chat runs tools without asking for approval. So the agent must be
+    Public, and must not have tools or sub-agents (which have tools of their
+    own): it may only answer from its knowledge bases."""
+    _ = frappe._
+    if not agent:
+        return _("Set the Flow Agent that answers questions.")
+    if not frappe.db.exists("DocType", "Flow Agent"):
+        return _("The Ask button needs Flow, which comes with Frappe 16.")
+    if not frappe.db.exists("Flow Agent", agent):
+        return _("Flow Agent {0} doesn't exist.").format(frappe.bold(agent))
+    doc = frappe.get_doc("Flow Agent", agent)
+    if not doc.enabled:
+        return _("Flow Agent {0} is disabled.").format(frappe.bold(agent))
+    if not doc.get("public"):
+        return _("Flow Agent {0} must be marked Public so visitors can chat with it.").format(frappe.bold(agent))
+    # Flow adds its own read-only knowledge search tool to any agent with a
+    # knowledge base; that one is what the agent answers with, so it's allowed.
+    extra_tools = [row.tool for row in doc.get("tools") or [] if row.tool != KNOWLEDGE_SEARCH_TOOL]
+    if extra_tools or doc.get("sub_agents"):
+        return _(
+            "Flow Agent {0} has tools or sub-agents. Visitors' chats run tools without approval, "
+            "so remove them: the agent should only answer from its knowledge bases."
+        ).format(frappe.bold(agent))
+    return None
+
+
+def on_flow_agent_change(doc, method=None):
+    """hooks doc_events: the Ask button is only shown while its agent is still
+    fit for visitors (see ask_agent_problem), so rebuild the page head when
+    that agent changes. Must never break saving the agent."""
+    try:
+        if frappe.db.get_single_value(DOCTYPE, "ask_agent") == doc.name:
+            frappe.cache().delete_value(CSS_CACHE_KEY)
+            from frappe.website.utils import clear_cache
+
+            clear_cache()
+    except Exception:
+        frappe.logger().error(f"Wiki Style Settings: Flow Agent hook failed: {frappe.get_traceback()}")
+
+
 def get_head_html():
     head = frappe.cache().get_value(CSS_CACHE_KEY)
     if head is None:
@@ -87,9 +140,11 @@ def get_head_html():
 
 
 def build_head_html(s):
-    # Read by wiki_pdf.bundle.js, which adds the sidebar section numbers.
-    # Independent of "enabled", which only covers the content styles.
+    # Read by wiki_pdf.bundle.js, which adds the sidebar section numbers and
+    # the Ask button. Independent of "enabled", which only covers the content styles.
     marker = '\n<meta name="wiki-number-sections" content="1">' if s.number_sidebar_sections else ""
+    if s.enable_ask and s.ask_agent and not ask_agent_problem(s.ask_agent):
+        marker += f'\n<meta name="wiki-ask-agent" content="{frappe.utils.escape_html(s.ask_agent)}">'
     css = build_css(s)
     if not css:
         return marker
