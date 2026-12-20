@@ -1,7 +1,11 @@
 import frappe
-from frappe.tests.utils import FrappeTestCase
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
+
+try:  # Frappe 16
+	from frappe.tests import IntegrationTestCase as TestCase
+except ImportError:  # Frappe 15
+	from frappe.tests.utils import FrappeTestCase as TestCase
 
 from wiki_pdf.wiki_pdf.doctype.audio_settings.audio_settings import SUPPORTED_EXTENSIONS
 from wiki_pdf.wiki_pdf.doctype.audio_topic.audio_topic import (
@@ -32,7 +36,7 @@ def make_topic(title, published=1, allow_download=0, files=()):
 	).insert()
 
 
-class TestAudioTopic(FrappeTestCase):
+class TestAudioTopic(TestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
 		self.set_request()

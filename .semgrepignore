@@ -1,0 +1,7 @@
+# Built assets, scratch scripts and the legacy renderer (kept for rollback).
+wiki_pdf/public/dist/
+wiki_pdf/pdf_legacy.py
+wiki_pdf/debug_*.py
+wiki_pdf/gen_*.py
+wiki_pdf/test_*.py
+wiki_pdf/enqueue_task.py

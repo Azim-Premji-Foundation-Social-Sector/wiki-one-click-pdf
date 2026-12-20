@@ -75,7 +75,7 @@ def _pdf_filename(lang_code):
 # ADMIN ENDPOINTS
 # ─────────────────────────────────────────────────────────────────────────────
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def clear_pdf_cache():
     if "System Manager" not in frappe.get_roles(frappe.session.user):
         frappe.throw("Not allowed")
@@ -90,7 +90,7 @@ def clear_pdf_cache():
     return deleted
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def trigger_pdf_generation(clear_locks=False):
     """Admin: rebuild every language now. Unchanged pages are served from the
     translation cache, so this only pays for pages that actually changed.
@@ -106,7 +106,7 @@ def trigger_pdf_generation(clear_locks=False):
     return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def rebuild_language(lang):
     """Admin: rebuild one language's PDF now (the "Rebuild This Language"
     button). Unchanged pages come from the translation cache."""
@@ -121,7 +121,7 @@ def rebuild_language(lang):
 
 def _target_codes():
     from wiki_pdf.pdf import get_normalized_lang
-    return [get_normalized_lang(l) for l in TARGET_LANGUAGES]
+    return [get_normalized_lang(lang) for lang in TARGET_LANGUAGES]
 
 
 def resolve_lang(lang):
@@ -369,10 +369,12 @@ def _rerun_key(lang_code):
 
 def _try_lock(lang_code):
     # SET NX is atomic: two simultaneous requests can't both get the lock.
+    # nosemgrep: frappe-cache-breaks-multitenancy -- _lock_key() is site-prefixed via make_key()
     return bool(frappe.cache().set(_lock_key(lang_code), pickle.dumps(True), nx=True, ex=LOCK_TTL_QUEUED))
 
 
 def _refresh_lock(lang_code):
+    # nosemgrep: frappe-cache-breaks-multitenancy -- _lock_key() is site-prefixed via make_key()
     frappe.cache().set(_lock_key(lang_code), pickle.dumps(True), ex=LOCK_TTL_RUNNING)
 
 
@@ -383,6 +385,7 @@ def _release_lock(lang_code):
 def _lock_held(lang_code):
     # Not cache().exists(): Frappe's exists() adds the site prefix again, and
     # _lock_key is already prefixed, so it would never find the lock.
+    # nosemgrep: frappe-cache-breaks-multitenancy -- _lock_key() is site-prefixed via make_key()
     return frappe.cache().get(_lock_key(lang_code)) is not None
 
 
@@ -953,6 +956,7 @@ def generate_pdf_for_single_language(lang):
         frappe.logger().info(f"Wiki PDF: lang={lang_code} paused for a waiting download; re-queued.")
         try:
             job = _enqueue_build(lang_code)
+            # nosemgrep: frappe-cache-breaks-multitenancy -- _lock_key() is site-prefixed via make_key()
             frappe.cache().set(_lock_key(lang_code), pickle.dumps(True), ex=LOCK_TTL_QUEUED)
             _set_build(lang_code, status="Queued", job_id=getattr(job, "id", None))
             requeued = True
