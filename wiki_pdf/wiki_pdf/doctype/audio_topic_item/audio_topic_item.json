@@ -1,0 +1,50 @@
+{
+ "actions": [],
+ "creation": "2026-12-20 13:45:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "audio_file",
+  "duration"
+ ],
+ "fields": [
+  {
+   "columns": 3,
+   "description": "Shown on the page. Defaults to the file name.",
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title"
+  },
+  {
+   "columns": 5,
+   "fieldname": "audio_file",
+   "fieldtype": "Attach",
+   "in_list_view": 1,
+   "label": "Audio File",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "description": "Filled in automatically from the file.",
+   "fieldname": "duration",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Duration",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-20 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Wiki PDF",
+ "name": "Audio Topic Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -1,0 +1,111 @@
+{
+ "actions": [],
+ "allow_guest_to_view": 1,
+ "creation": "2026-12-20 13:45:00.000000",
+ "description": "A topic with several audio files. Each published topic gets its own public page at /audio/<topic> where visitors can play the audio.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "route",
+  "description",
+  "column_break_settings",
+  "published",
+  "allow_download",
+  "section_audio",
+  "audio_files"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "description": "Set from the title when first published, e.g. audio/classroom-stories",
+   "fieldname": "route",
+   "fieldtype": "Data",
+   "label": "Page URL",
+   "unique": 1
+  },
+  {
+   "description": "Shown at the top of the page.",
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "column_break_settings",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "The page is public. Unpublished topics return Page Not Found.",
+   "fieldname": "published",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Published"
+  },
+  {
+   "default": "0",
+   "description": "Show a Download button for each audio on the page. When off, the audio can only be played there.",
+   "fieldname": "allow_download",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Allow Download"
+  },
+  {
+   "fieldname": "section_audio",
+   "fieldtype": "Section Break",
+   "label": "Audio Files"
+  },
+  {
+   "description": "Use \"Upload Audio Files\" at the top to add several files at once. Drag rows to change the order on the page.",
+   "fieldname": "audio_files",
+   "fieldtype": "Table",
+   "label": "Audio Files",
+   "options": "Audio Topic Item"
+  }
+ ],
+ "has_web_view": 1,
+ "is_published_field": "published",
+ "links": [],
+ "modified": "2026-12-20 14:40:00.000000",
+ "modified_by": "Administrator",
+ "module": "Wiki PDF",
+ "name": "Audio Topic",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Website Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "route": "audio",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "show_title_field_in_link": 1,
+ "title_field": "title",
+ "track_changes": 1
+}

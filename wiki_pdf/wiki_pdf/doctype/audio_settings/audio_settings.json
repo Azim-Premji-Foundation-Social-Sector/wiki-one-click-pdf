@@ -1,0 +1,119 @@
+{
+ "actions": [],
+ "creation": "2026-12-20 14:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "description": "Settings for Audio Topics: which file formats can be uploaded.",
+ "field_order": [
+  "section_formats",
+  "allow_mp3",
+  "allow_m4a",
+  "allow_mp4",
+  "allow_aac",
+  "allow_wav",
+  "column_break_formats",
+  "allow_ogg",
+  "allow_oga",
+  "allow_opus",
+  "allow_flac",
+  "allow_webm"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_formats",
+   "fieldtype": "Section Break",
+   "label": "Allowed File Formats",
+   "description": "Only ticked formats can be uploaded to an Audio Topic. Files already added keep playing if you untick their format later."
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_mp3",
+   "fieldtype": "Check",
+   "label": "MP3 (.mp3)"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_m4a",
+   "fieldtype": "Check",
+   "label": "M4A (.m4a)"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_mp4",
+   "fieldtype": "Check",
+   "label": "MP4 (.mp4, sound only)"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_aac",
+   "fieldtype": "Check",
+   "label": "AAC (.aac)"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_wav",
+   "fieldtype": "Check",
+   "label": "WAV (.wav)"
+  },
+  {
+   "fieldname": "column_break_formats",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_ogg",
+   "fieldtype": "Check",
+   "label": "OGG (.ogg)"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_oga",
+   "fieldtype": "Check",
+   "label": "OGA (.oga)"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_opus",
+   "fieldtype": "Check",
+   "label": "Opus (.opus)"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_flac",
+   "fieldtype": "Check",
+   "label": "FLAC (.flac)"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_webm",
+   "fieldtype": "Check",
+   "label": "WebM (.webm)"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-20 14:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Wiki PDF",
+ "name": "Audio Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Website Manager"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
