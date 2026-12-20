@@ -1014,3 +1014,243 @@
         start();
     }
 })();
+
+// ── Ask button: a chat that answers from the wiki (Frappe 16 Flow) ──────────
+// Shown when Wiki Style Settings → Ask is on; the server only adds the
+// <meta name="wiki-ask-agent"> marker while the agent is Public and has no
+// tools. Visitors chat through Flow's guest API (frappe.flow.api.guest), which
+// rate-limits each address. Replies are shown as plain text, never as HTML.
+(function () {
+    var MAX_LENGTH = 1000;
+    var POLL_MS = 1500;
+    var POLL_LIMIT_MS = 180000;
+
+    function init() {
+        var meta = document.querySelector('meta[name="wiki-ask-agent"]');
+        if (!meta || !meta.content || document.getElementById('wiki-ask-button')) return;
+        var agent = meta.content;
+        var store_key = 'wiki_ask_' + agent;
+        var chat = null;          // {session, token}
+        var last_seq = 0;
+        var busy = false;
+
+        try { chat = JSON.parse(sessionStorage.getItem(store_key) || 'null'); } catch (e) { chat = null; }
+
+        var style = document.createElement('style');
+        style.textContent = [
+            '#wiki-ask-button{position:fixed;right:20px;bottom:20px;z-index:1000;border:0;border-radius:999px;',
+            'padding:10px 18px;font:500 14px/1.2 inherit;background:#171717;color:#fff;cursor:pointer;',
+            'box-shadow:0 4px 14px rgba(0,0,0,.18)}',
+            '#wiki-ask-button:focus-visible{outline:2px solid #2563eb;outline-offset:2px}',
+            '#wiki-ask-panel{position:fixed;right:20px;bottom:72px;z-index:1001;width:380px;max-width:calc(100vw - 24px);',
+            'height:520px;max-height:calc(100vh - 96px);display:none;flex-direction:column;background:#fff;color:#171717;',
+            'border:1px solid #e5e5e5;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.18);overflow:hidden;font-size:14px}',
+            '#wiki-ask-panel.open{display:flex}',
+            '#wiki-ask-panel header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;',
+            'border-bottom:1px solid #e5e5e5;font-weight:600}',
+            '#wiki-ask-panel header button{border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:inherit;padding:2px 6px}',
+            '#wiki-ask-log{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}',
+            '.wiki-ask-msg{white-space:pre-wrap;word-wrap:break-word;padding:8px 11px;border-radius:10px;max-width:88%;line-height:1.45}',
+            '.wiki-ask-msg.user{align-self:flex-end;background:#171717;color:#fff}',
+            '.wiki-ask-msg.assistant{align-self:flex-start;background:#f4f4f5}',
+            '.wiki-ask-msg.note{align-self:center;background:none;color:#737373;font-size:12px;text-align:center}',
+            '#wiki-ask-panel form{display:flex;gap:8px;padding:10px;border-top:1px solid #e5e5e5}',
+            '#wiki-ask-input{flex:1;resize:none;border:1px solid #d4d4d4;border-radius:8px;padding:8px;font:inherit;',
+            'min-height:38px;max-height:120px;background:inherit;color:inherit}',
+            '#wiki-ask-send{border:0;border-radius:8px;padding:0 14px;background:#171717;color:#fff;cursor:pointer;font:inherit}',
+            '#wiki-ask-send:disabled{opacity:.5;cursor:default}',
+            '#wiki-ask-panel .wiki-ask-disclaimer{padding:0 14px 8px;color:#737373;font-size:11.5px}',
+            'html[data-theme="dark"] #wiki-ask-panel,body.dark #wiki-ask-panel{background:#1f1f1f;color:#f5f5f5;border-color:#333}',
+            'html[data-theme="dark"] .wiki-ask-msg.assistant,body.dark .wiki-ask-msg.assistant{background:#2a2a2a}',
+            'html[data-theme="dark"] #wiki-ask-button,body.dark #wiki-ask-button{background:#f5f5f5;color:#171717}',
+            // Wiki 3 puts its menu button bottom-right below 1024px, so Ask goes bottom-left there
+            '@media (max-width:1023px){#wiki-ask-button{right:auto;left:16px;bottom:16px}#wiki-ask-panel{right:auto;left:16px;bottom:64px}}',
+            '@media (max-width:480px){#wiki-ask-panel{right:12px;left:12px;width:auto;bottom:64px}}'
+        ].join('');
+        document.head.appendChild(style);
+
+        var button = document.createElement('button');
+        button.id = 'wiki-ask-button';
+        button.type = 'button';
+        button.textContent = 'Ask';
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-controls', 'wiki-ask-panel');
+
+        var panel = document.createElement('div');
+        panel.id = 'wiki-ask-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Ask the guidelines');
+        panel.innerHTML =
+            '<header><span>Ask the guidelines</span><button type="button" aria-label="Close">×</button></header>' +
+            '<div id="wiki-ask-log" aria-live="polite"></div>' +
+            '<div class="wiki-ask-disclaimer">Answers are written by AI from this wiki and can be wrong. Check the page it points to.</div>' +
+            '<form><textarea id="wiki-ask-input" rows="1" maxlength="' + MAX_LENGTH + '" placeholder="Ask a question…" aria-label="Your question"></textarea>' +
+            '<button id="wiki-ask-send" type="submit">Send</button></form>';
+
+        document.body.appendChild(button);
+        document.body.appendChild(panel);
+
+        var log = panel.querySelector('#wiki-ask-log');
+        var input = panel.querySelector('#wiki-ask-input');
+        var send_button = panel.querySelector('#wiki-ask-send');
+        var restored = false;
+
+        function add(kind, text) {
+            var div = document.createElement('div');
+            div.className = 'wiki-ask-msg ' + kind;
+            div.textContent = text;   // plain text only
+            log.appendChild(div);
+            log.scrollTop = log.scrollHeight;
+            return div;
+        }
+
+        function set_busy(value) {
+            busy = value;
+            send_button.disabled = value;
+            send_button.textContent = value ? '…' : 'Send';
+        }
+
+        function call(method, args, http_method) {
+            var url = '/api/method/frappe.flow.api.guest.' + method;
+            var options = {
+                method: http_method || 'POST',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' }
+            };
+            var token = window.CSRF_TOKEN || (window.frappe && window.frappe.csrf_token) || '';
+            if (token && token !== '{{ csrf_token }}') options.headers['X-Frappe-CSRF-Token'] = token;
+            var body = new URLSearchParams();
+            Object.keys(args).forEach(function (k) { body.append(k, args[k]); });
+            options.body = body;
+            return fetch(url, options).then(function (response) {
+                return response.json().catch(function () { return {}; }).then(function (data) {
+                    if (response.status === 429) throw new Error('Too many questions from your network. Please try again later.');
+                    if (!response.ok) {
+                        var msg = 'Something went wrong. Please try again.';
+                        try { msg = JSON.parse(JSON.parse(data._server_messages)[0]).message || msg; } catch (e) {}
+                        var err = new Error(msg);
+                        err.status = response.status;
+                        throw err;
+                    }
+                    return data.message;
+                });
+            });
+        }
+
+        function text_of(content) {
+            if (typeof content === 'string') return content;
+            return (content || []).filter(function (b) { return b && b.type === 'text'; })
+                .map(function (b) { return b.text; }).join('');
+        }
+
+        // Shows the log rows; returns true once the answer is complete.
+        function show(rows) {
+            var done = false;
+            rows.forEach(function (row) {
+                if (row.seq) last_seq = Math.max(last_seq, row.seq);
+                if (row.subagent_id) return;
+                if (row.type === 'user_message' && restored === false) add('user', text_of(row.content));
+                else if (row.type === 'assistant_message') {
+                    var text = text_of(row.content).trim();
+                    if (text) add('assistant', text);
+                } else if (row.type === 'run_error') {
+                    add('note', 'Sorry, the assistant could not answer. Please try again.');
+                } else if (row.type === 'run_ended') {
+                    done = true;
+                }
+            });
+            return done;
+        }
+
+        function forget() {
+            chat = null;
+            last_seq = 0;
+            sessionStorage.removeItem(store_key);
+        }
+
+        function poll(started) {
+            if (Date.now() - started > POLL_LIMIT_MS) {
+                add('note', 'No answer yet. Please try again.');
+                set_busy(false);
+                return;
+            }
+            call('entries', { session: chat.session, token: chat.token, since: last_seq }).then(function (data) {
+                if (show((data && data.entries) || [])) {
+                    set_busy(false);
+                    input.focus();
+                } else {
+                    setTimeout(function () { poll(started); }, POLL_MS);
+                }
+            }).catch(function (e) {
+                add('note', e.message);
+                set_busy(false);
+            });
+        }
+
+        function ensure_chat() {
+            if (chat) return Promise.resolve(chat);
+            return call('start', { agent: agent }).then(function (data) {
+                chat = { session: data.session, token: data.token };
+                sessionStorage.setItem(store_key, JSON.stringify(chat));
+                return chat;
+            });
+        }
+
+        function ask(question) {
+            set_busy(true);
+            add('user', question);
+            ensure_chat().then(function () {
+                return call('send', { session: chat.session, token: chat.token, message: question });
+            }).then(function () {
+                poll(Date.now());
+            }).catch(function (e) {
+                if (e.status === 403) forget();   // the chat was removed; the next question starts a new one
+                add('note', e.message);
+                set_busy(false);
+            });
+        }
+
+        function restore() {
+            if (restored || !chat) { restored = true; return; }
+            call('entries', { session: chat.session, token: chat.token, since: 0 }).then(function (data) {
+                show((data && data.entries) || []);
+            }).catch(function () { forget(); }).then(function () { restored = true; });
+        }
+
+        function open() {
+            panel.classList.add('open');
+            button.setAttribute('aria-expanded', 'true');
+            if (!log.childElementCount && !chat) add('note', 'Ask anything about the creche guidelines.');
+            restore();
+            input.focus();
+        }
+
+        function close() {
+            panel.classList.remove('open');
+            button.setAttribute('aria-expanded', 'false');
+            button.focus();
+        }
+
+        button.addEventListener('click', function () {
+            panel.classList.contains('open') ? close() : open();
+        });
+        panel.querySelector('header button').addEventListener('click', close);
+        panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                panel.querySelector('form').requestSubmit();
+            }
+        });
+        panel.querySelector('form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var question = input.value.trim().slice(0, MAX_LENGTH);
+            if (!question || busy) return;
+            input.value = '';
+            ask(question);
+        });
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();

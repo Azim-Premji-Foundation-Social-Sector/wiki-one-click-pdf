@@ -51,6 +51,11 @@ doc_events = {
     "Wiki Change Request": {
         "on_update": "wiki_pdf.tasks.on_wiki_content_change",
     },
+    # Frappe 16 Flow: the Ask button depends on its agent staying fit for visitors.
+    "Flow Agent": {
+        "on_update": "wiki_pdf.wiki_pdf.doctype.wiki_style_settings.wiki_style_settings.on_flow_agent_change",
+        "on_trash": "wiki_pdf.wiki_pdf.doctype.wiki_style_settings.wiki_style_settings.on_flow_agent_change",
+    },
 }
 
 scheduler_events = {
