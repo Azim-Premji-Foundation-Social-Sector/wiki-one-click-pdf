@@ -1,0 +1,111 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ title | e }}{% endblock %}
+
+{% block page_content %}
+<style>
+	.audio-topic { max-width: 760px; margin: 0 auto; padding: 24px 0 48px; }
+	.audio-topic-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+	.audio-topic h1 { font-size: 2rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+	.audio-topic .btn-copy-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; white-space: nowrap; }
+	.audio-topic .audio-topic-desc { color: var(--text-muted, #52525b); font-size: 1rem; line-height: 1.6; white-space: pre-line; margin-bottom: 4px; }
+	.audio-topic .audio-topic-count { color: var(--text-muted, #52525b); font-size: 0.875rem; margin-bottom: 20px; }
+	.audio-track { border: 1px solid var(--border-color, #e4e4e7); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+	.audio-track-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+	.audio-track-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+	.audio-track-title { font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
+	.audio-track-duration { color: var(--text-muted, #52525b); font-size: 0.875rem; font-variant-numeric: tabular-nums; min-height: 1.25em; }
+	.audio-track audio { width: 100%; display: block; }
+	.audio-track .btn-download { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; white-space: nowrap; }
+</style>
+<div class="audio-topic">
+	<div class="audio-topic-head">
+		<h1>{{ title | e }}</h1>
+		<button type="button" class="btn btn-default btn-sm btn-copy-link" data-copied="{{ _("Link copied") | e }}">
+			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"></path></svg>
+			<span class="btn-copy-label">{{ _("Copy link") }}</span>
+		</button>
+	</div>
+	{% if doc.description %}<p class="audio-topic-desc">{{ doc.description | e }}</p>{% endif %}
+	<div class="audio-topic-count">
+		{% if tracks | length == 1 %}{{ _("1 audio file") }}{% else %}{{ _("{0} audio files").format(tracks | length) }}{% endif %}
+	</div>
+
+	{% for track in tracks %}
+	<div class="audio-track">
+		<div class="audio-track-head">
+			<div class="audio-track-info">
+				<span class="audio-track-title">{{ loop.index }}. {{ track.title | e }}</span>
+				<span class="audio-track-duration" aria-label="{{ _("Duration") }}">{{ track.duration | e }}</span>
+			</div>
+			{% if allow_download %}
+			<a class="btn btn-default btn-sm btn-download" href="{{ track.stream_url | e }}&amp;download=1" download="{{ track.file_name | e }}">
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"></path><path d="m6 10 6 6 6-6"></path><path d="M4 20h16"></path></svg>
+				{{ _("Download") }}
+			</a>
+			{% endif %}
+		</div>
+		<audio controls preload="metadata" src="{{ track.stream_url | e }}"
+			{% if not allow_download %}controlslist="nodownload" oncontextmenu="return false;"{% endif %}
+			aria-label="{{ track.title | e }}">
+			{{ _("Your browser cannot play this audio.") }}
+		</audio>
+	</div>
+	{% else %}
+	<p class="text-muted">{{ _("No audio has been added to this topic yet.") }}</p>
+	{% endfor %}
+</div>
+<script>
+	// Show each audio's length, read from the file's metadata by the browser.
+	(function () {
+		function fmt(seconds) {
+			var s = Math.floor(seconds), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+			var ss = ("0" + (s % 60)).slice(-2);
+			return h ? h + ":" + ("0" + m).slice(-2) + ":" + ss : m + ":" + ss;
+		}
+		document.querySelectorAll(".audio-topic .audio-track").forEach(function (track) {
+			var audio = track.querySelector("audio");
+			var out = track.querySelector(".audio-track-duration");
+			if (!audio || !out) return;
+			function show() {
+				if (isFinite(audio.duration) && audio.duration > 0) out.textContent = fmt(audio.duration);
+			}
+			audio.addEventListener("loadedmetadata", show);
+			audio.addEventListener("durationchange", show);
+			show();
+		});
+	})();
+
+	// Copy this page's link (without any query string) for sharing.
+	(function () {
+		var btn = document.querySelector(".audio-topic .btn-copy-link");
+		if (!btn) return;
+		var label = btn.querySelector(".btn-copy-label");
+		var original = label.textContent;
+		var url = window.location.origin + window.location.pathname;
+
+		function copied() {
+			label.textContent = btn.getAttribute("data-copied");
+			setTimeout(function () { label.textContent = original; }, 2000);
+		}
+		function fallback() {
+			var input = document.createElement("textarea");
+			input.value = url;
+			input.setAttribute("readonly", "");
+			input.style.position = "absolute";
+			input.style.left = "-9999px";
+			document.body.appendChild(input);
+			input.select();
+			try { document.execCommand("copy"); copied(); } catch (e) { window.prompt(original, url); }
+			document.body.removeChild(input);
+		}
+		btn.addEventListener("click", function () {
+			if (navigator.clipboard && window.isSecureContext) {
+				navigator.clipboard.writeText(url).then(copied, fallback);
+			} else {
+				fallback();
+			}
+		});
+	})();
+</script>
+{% endblock %}
