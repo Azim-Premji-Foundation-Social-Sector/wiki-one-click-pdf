@@ -117,3 +117,4 @@ jobs:
         run: |
           bench --site test_site run-tests --module wiki_pdf.wiki_pdf.doctype.audio_topic.test_audio_topic
           bench --site test_site run-tests --module wiki_pdf.tests.test_pdf_security
+          bench --site test_site run-tests --module wiki_pdf.tests.test_pdf_fonts
