@@ -50,6 +50,8 @@
   "column_break_links",
   "dark_link_color",
   "dark_link_hover_color",
+  "section_sidebar",
+  "number_sidebar_sections",
   "section_custom",
   "custom_css"
  ],
@@ -328,6 +330,18 @@
    "default": "#90CAF9"
   },
   {
+   "fieldname": "section_sidebar",
+   "fieldtype": "Section Break",
+   "label": "Sidebar"
+  },
+  {
+   "default": "0",
+   "fieldname": "number_sidebar_sections",
+   "fieldtype": "Check",
+   "label": "Number sidebar sections",
+   "description": "Show section numbers in the wiki sidebar: groups 1, 2, 3, pages under them 1.1, 1.2, the same numbering as the PDF. Wiki 3 sites."
+  },
+  {
    "fieldname": "section_custom",
    "fieldtype": "Section Break",
    "label": "Advanced",
@@ -344,7 +358,7 @@
  "issingle": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-06 12:00:00.000000",
+ "modified": "2026-12-20 15:30:00.000000",
  "modified_by": "Administrator",
  "module": "Wiki PDF",
  "name": "Wiki Style Settings",

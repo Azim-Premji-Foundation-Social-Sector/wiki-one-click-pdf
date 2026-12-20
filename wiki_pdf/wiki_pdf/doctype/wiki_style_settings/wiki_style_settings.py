@@ -87,10 +87,13 @@ def get_head_html():
 
 
 def build_head_html(s):
+    # Read by wiki_pdf.bundle.js, which adds the sidebar section numbers.
+    # Independent of "enabled", which only covers the content styles.
+    marker = '\n<meta name="wiki-number-sections" content="1">' if s.number_sidebar_sections else ""
     css = build_css(s)
     if not css:
-        return ""
-    head = ""
+        return marker
+    head = marker
     family = _google_font_family(s)
     if family:
         url = f"https://fonts.googleapis.com/css2?family={family.replace(' ', '+')}:wght@400;500;600;700&display=swap"

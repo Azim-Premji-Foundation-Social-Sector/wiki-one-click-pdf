@@ -955,3 +955,62 @@
         add_button();
     }
 })();
+
+// Section numbers in the Wiki 3 sidebar (groups 1, 2, 3; pages under them
+// 1.1, 1.2; deeper levels 1.1.1), the same numbering as the PDF. On when
+// Wiki Style Settings > "Number sidebar sections" is ticked, which adds
+// <meta name="wiki-number-sections">. Numbers are spans in front of each
+// title: summary::before is Wiki's own arrow, so CSS counters can't be used.
+(function () {
+    function set_number(row, number) {
+        if (!row) return;
+        var span = row.querySelector(':scope > .wiki-section-number');
+        if (span && span.textContent === number) return;
+        if (!span) {
+            span = document.createElement('span');
+            span.className = 'wiki-section-number';
+            span.setAttribute('aria-hidden', 'true');
+            span.style.marginInlineEnd = '0.4em';
+            span.style.fontVariantNumeric = 'tabular-nums';
+            span.style.opacity = '0.75';
+            row.insertBefore(span, row.firstChild);
+        }
+        span.textContent = number;
+    }
+
+    function number_list(list, prefix) {
+        var index = 0;
+        Array.prototype.forEach.call(list.children, function (item) {
+            if (!item.classList.contains('wiki-item')) return;
+            index += 1;
+            var number = prefix ? prefix + '.' + index : String(index);
+            set_number(item.querySelector(':scope > details > summary.wiki-row, :scope > a.wiki-link'), number);
+            var children = item.querySelector(':scope > details > ul.wiki-children');
+            if (children) number_list(children, number);
+        });
+    }
+
+    function number_all() {
+        // Desktop and mobile sidebars: each has its own tree.
+        document.querySelectorAll('ul.wiki-tree').forEach(function (tree) { number_list(tree, ''); });
+    }
+
+    function start() {
+        if (!document.querySelector('meta[name="wiki-number-sections"]')) return;
+        var trees = document.querySelectorAll('ul.wiki-tree');
+        if (!trees.length) return;
+        number_all();
+        // Wiki may redraw the sidebar; number it again. number_all() only
+        // writes when something is missing or wrong, so this settles at once.
+        var observer = new MutationObserver(number_all);
+        trees.forEach(function (tree) {
+            observer.observe(tree.parentNode || tree, { childList: true, subtree: true });
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+})();
