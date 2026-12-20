@@ -31,15 +31,19 @@ STREAM_METHOD = "/api/method/wiki_pdf.wiki_pdf.doctype.audio_topic.audio_topic.s
 class AudioTopic(WebsiteGenerator):
 	def validate(self):
 		super().validate()
-		# Only files new in this save are checked against Audio Settings, so
-		# unticking a format later doesn't block saving older topics.
+		# Only files new in this save are checked against Audio Settings and
+		# for access, so unticking a format later doesn't block older topics.
 		before = self.get_doc_before_save()
 		existing = {r.audio_file for r in before.audio_files} if before else set()
 		allowed = get_allowed_extensions()
+		copies = {}  # public URL -> private copy, so duplicate rows share one copy
 		for row in self.audio_files:
-			self.validate_audio_file(row, allowed if row.audio_file not in existing else SUPPORTED_EXTENSIONS)
+			is_new_file = row.audio_file not in existing
+			self.validate_audio_file(
+				row, allowed if is_new_file else SUPPORTED_EXTENSIONS, check_access=is_new_file, copies=copies
+			)
 
-	def validate_audio_file(self, row, allowed):
+	def validate_audio_file(self, row, allowed, check_access, copies):
 		file_url = (row.audio_file or "").strip()
 		file_name = file_url.rsplit("/", 1)[-1]
 		ext = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
@@ -58,7 +62,12 @@ class AudioTopic(WebsiteGenerator):
 			)
 
 		if file_url.startswith("/files/"):
-			row.audio_file = make_file_private(file_url, row.idx)
+			# Copy, never move: the public file may be linked from wiki pages.
+			if file_url not in copies:
+				copies[file_url] = self.copy_to_private(file_url, row.idx)
+			row.audio_file = copies[file_url]
+		elif check_access:
+			self.check_private_file_access(file_url, row.idx)
 
 		# Sent by the browser, so keep only a well-formed time.
 		row.duration = (row.duration or "").strip()
@@ -67,6 +76,76 @@ class AudioTopic(WebsiteGenerator):
 
 		if not row.title:
 			row.title = os.path.splitext(file_name)[0].replace("_", " ").replace("-", " ").strip()
+
+	def check_private_file_access(self, file_url: str, idx: int):
+		"""A private file can be added only if it already belongs to an Audio
+		Topic the user can read, or the user uploaded it and it is not attached
+		to anything yet (the Upload Audio Files button on a new topic).
+		Otherwise publishing the topic would expose another document's file."""
+		user = frappe.session.user
+		for f in frappe.get_all(
+			"File",
+			filters={"file_url": file_url},
+			fields=["attached_to_doctype", "attached_to_name", "owner"],
+		):
+			if not f.attached_to_doctype and f.owner == user:
+				return
+			if f.attached_to_doctype == "Audio Topic" and (
+				f.attached_to_name == self.name
+				or (
+					frappe.db.exists("Audio Topic", f.attached_to_name)
+					and frappe.has_permission("Audio Topic", "read", f.attached_to_name)
+				)
+			):
+				return
+		frappe.throw(
+			_("Row {0}: this file belongs to another document. Upload it with Upload Audio Files instead.").format(
+				idx
+			),
+			title=_("Invalid Audio File"),
+		)
+
+	def copy_to_private(self, file_url: str, idx: int) -> str:
+		"""Make a private copy of a public file, attached to this topic, so it is
+		only reachable through stream_audio. Returns the copy's URL."""
+		source = frappe.db.get_value("File", {"file_url": file_url, "is_private": 0}, "name")
+		if not source:
+			frappe.throw(_("Row {0}: file {1} was not found.").format(idx, file_url))
+		source_doc = frappe.get_doc("File", source)
+		copy = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": source_doc.file_name,
+				"content": source_doc.get_content(),
+				"is_private": 1,
+				"attached_to_doctype": self.doctype,
+				"attached_to_name": self.name,
+			}
+		)
+		# System action: the editor may not have File create rights, but the
+		# audio must be a private file so downloads follow Allow Download.
+		copy.insert(ignore_permissions=True)
+		return copy.file_url
+
+	def on_update(self):
+		super().on_update()
+		# Files uploaded before the topic had a name are unattached: attach the
+		# editor's own uploads, so they are deleted with the topic.
+		urls = [row.audio_file for row in self.audio_files if row.audio_file]
+		if not urls:
+			return
+		for name in frappe.get_all(
+			"File",
+			filters={
+				"file_url": ["in", urls],
+				"attached_to_doctype": ["is", "not set"],
+				"owner": frappe.session.user,
+			},
+			pluck="name",
+		):
+			frappe.db.set_value(
+				"File", name, {"attached_to_doctype": self.doctype, "attached_to_name": self.name}
+			)
 
 	def get_context(self, context):
 		context.title = self.title
@@ -82,35 +161,6 @@ class AudioTopic(WebsiteGenerator):
 			for row in self.audio_files
 		]
 		return context
-
-
-def make_file_private(file_url: str, idx: int) -> str:
-	"""Move a public upload to private files, so it is only reachable through
-	stream_audio. Returns the new file URL."""
-	files = frappe.get_all(
-		"File",
-		filters={"file_url": file_url, "is_private": 0},
-		fields=["name", "attached_to_doctype"],
-	)
-	if not files:
-		frappe.throw(_("Row {0}: file {1} was not found.").format(idx, file_url))
-
-	# A file also attached to another document would break there if moved.
-	if any(f.attached_to_doctype not in (None, "", "Audio Topic") for f in files):
-		frappe.throw(
-			_("Row {0}: this file is used elsewhere. Please upload the audio again.").format(idx),
-			title=_("Invalid Audio File"),
-		)
-
-	new_url = file_url
-	for f in files:
-		file_doc = frappe.get_doc("File", f.name)
-		file_doc.is_private = 1
-		# System action: the editor may not own the File, but audio must be
-		# private so downloads go through the topic's download setting.
-		file_doc.save(ignore_permissions=True)
-		new_url = file_doc.file_url
-	return new_url
 
 
 @frappe.whitelist(methods=["GET"])

@@ -73,9 +73,46 @@ class TestAudioTopic(TestCase):
 		with self.assertRaises(frappe.ValidationError):
 			make_topic("Audio Test Bad File", files=[make_file("notes.txt", content=b"plain text")])
 
-	def test_public_upload_is_made_private(self):
-		topic = make_topic("Audio Test Private", files=[make_file("public-one.mp3", is_private=0)])
+	def test_public_file_is_copied_not_moved(self):
+		public = make_file("public-one.mp3", is_private=0)
+		topic = make_topic("Audio Test Private", files=[public])
 		self.assertTrue(topic.audio_files[0].audio_file.startswith("/private/files/"))
+		# The original stays public, so links to it elsewhere keep working.
+		self.assertEqual(frappe.db.get_value("File", public.name, ["is_private", "file_url"]), (0, public.file_url))
+
+	def test_same_file_in_two_rows(self):
+		public = make_file("twice-public.mp3", is_private=0)
+		topic = make_topic("Audio Test Twice Public", files=[public, public])
+		self.assertEqual(topic.audio_files[0].audio_file, topic.audio_files[1].audio_file)
+
+		private = make_file("twice-private.mp3")
+		make_topic("Audio Test Twice Private", files=[private, private])
+
+	def test_private_file_of_another_document_is_refused(self):
+		other = make_file("hr-recording.mp3")
+		frappe.db.set_value("File", other.name, {"attached_to_doctype": "ToDo", "attached_to_name": "x"})
+		with self.assertRaises(frappe.ValidationError):
+			make_topic("Audio Test Other Doc", files=[other])
+
+	def test_private_file_uploaded_by_someone_else_is_refused(self):
+		theirs = make_file("someone-else.mp3")
+		frappe.db.set_value("File", theirs.name, "owner", "Guest")
+		with self.assertRaises(frappe.ValidationError):
+			make_topic("Audio Test Not Mine", files=[theirs])
+
+	def test_own_upload_is_attached_to_the_topic(self):
+		mine = make_file("mine.mp3")
+		topic = make_topic("Audio Test Mine", files=[mine])
+		self.assertEqual(
+			frappe.db.get_value("File", mine.name, ["attached_to_doctype", "attached_to_name"]),
+			("Audio Topic", topic.name),
+		)
+
+	def test_file_of_another_readable_topic_is_allowed(self):
+		first = make_topic("Audio Test Shared One", files=[make_file("shared.mp3")])
+		second = make_topic("Audio Test Shared Two", files=[])
+		second.append("audio_files", {"audio_file": first.audio_files[0].audio_file})
+		second.save()
 
 	def test_guest_can_play_published_topic(self):
 		topic = make_topic("Audio Test Play", files=[make_file("play.mp3")])
