@@ -520,15 +520,24 @@
         meta.insertBefore(label, meta.firstChild);
     }
 
+    // Older Wiki 3 links carry data-route; newer ones only an href
+    // (<a class="wiki-row wiki-link" href="/creche/executive-summary">).
+    function link_route(a) {
+        var route = a.getAttribute('data-route');
+        if (route) return route.replace(/^\/+|\/+$/g, '');
+        if (a.origin && a.origin !== window.location.origin) return null;
+        return decodeURIComponent(a.pathname || '').replace(/^\/+|\/+$/g, '') || null;
+    }
+
     function wiki3_routes() {
         // The desktop and mobile sidebars both list every page; use the first.
-        var first = document.querySelector('a.wiki-link[data-route]');
+        var first = document.querySelector('nav a.wiki-link');
         var nav = first && first.closest('nav');
         if (!nav) return [];
         var routes = [];
-        nav.querySelectorAll('a.wiki-link[data-route]').forEach(function (a) {
-            var route = a.getAttribute('data-route');
-            if (index_of(routes, route) < 0) routes.push(route);
+        nav.querySelectorAll('a.wiki-link').forEach(function (a) {
+            var route = link_route(a);
+            if (route && index_of(routes, route) < 0) routes.push(route);
         });
         return routes;
     }
