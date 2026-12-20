@@ -341,7 +341,20 @@ class DeepSeekProvider(_LLMTranslator):
             # request hold the batch for long before it's retried.
             timeout=120,
         )
-        response.raise_for_status()
+        if not response.ok:
+            # OpenRouter explains the problem in the body (e.g. a model that is
+            # no longer free); raise_for_status() alone drops that and leaves
+            # only "404 Client Error" in the build's Last Error.
+            try:
+                detail = response.json().get("error") or {}
+                detail = detail.get("message") if isinstance(detail, dict) else detail
+            except ValueError:
+                detail = None
+            raise requests.HTTPError(
+                f"{response.status_code} from {self._url} (model {self._model}): "
+                f"{detail or response.reason}",
+                response=response,
+            )
         data = response.json()
         if not data.get("choices"):
             # OpenRouter can answer 200 with an {"error": ...} body when the
