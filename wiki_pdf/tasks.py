@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import pickle
+import re
 import time
 
 import frappe
@@ -86,13 +87,14 @@ def clear_pdf_cache():
         os.remove(f)
         deleted.append(os.path.basename(f))
     # The deleted files no longer exist, so their build records are outdated.
-    frappe.db.sql(f"UPDATE `tab{BUILD_DOCTYPE}` SET status = 'Outdated', file_url = NULL")
+    build = frappe.qb.DocType(BUILD_DOCTYPE)
+    frappe.qb.update(build).set(build.status, "Outdated").set(build.file_url, None).run()
     frappe.db.commit()
     return deleted
 
 
 @frappe.whitelist(methods=["POST"])
-def trigger_pdf_generation(clear_locks=False):
+def trigger_pdf_generation(clear_locks: bool = False):
     """Admin: rebuild every language now. Unchanged pages are served from the
     translation cache, so this only pays for pages that actually changed.
     `clear_locks` force-releases stuck locks (only if no build is running)."""
@@ -108,7 +110,7 @@ def trigger_pdf_generation(clear_locks=False):
 
 
 @frappe.whitelist(methods=["POST"])
-def rebuild_language(lang):
+def rebuild_language(lang: str):
     """Admin: rebuild one language's PDF now (the "Rebuild This Language"
     button). Unchanged pages come from the translation cache."""
     if "System Manager" not in frappe.get_roles(frappe.session.user):
@@ -658,6 +660,10 @@ def get_pdf_state(lang):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _translation_cache_path(lang_code):
+    # lang_code comes from resolve_lang(); refuse anything that could leave
+    # the folder if that ever changes.
+    if not re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z]+)?", str(lang_code)):
+        frappe.throw(f"Invalid language code: {lang_code}")
     return frappe.get_site_path("private", "files", f"wiki_pdf_translation_cache_{lang_code}.json")
 
 
