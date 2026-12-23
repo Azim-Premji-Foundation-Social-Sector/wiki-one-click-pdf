@@ -11,6 +11,7 @@ import frappe
 import markdown2
 from bs4 import BeautifulSoup
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from pypdf import PdfReader, PdfWriter
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1401,8 +1402,11 @@ def _post_process_pdf(main_html, groups, lang_code="en"):
 # MAIN ENDPOINTS — same names/signatures as the live wiki_pdf.pdf module
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Public endpoints below serve the published wiki to guests; each is
+# rate-limited per IP and validates `lang` against the built languages.
 @frappe.whitelist(allow_guest=True)
-def check_wiki_pdf_status(lang="en"):
+@rate_limit(limit=300, seconds=60)
+def check_wiki_pdf_status(lang: str = "en"):
     """Lightweight check — returns {ready, url, up_to_date, status} without
     streaming the file through Python. `ready` still means "a PDF exists";
     `up_to_date` says whether it matches the latest wiki content. An update
@@ -1419,7 +1423,8 @@ def check_wiki_pdf_status(lang="en"):
 
 
 @frappe.whitelist(allow_guest=True)
-def download_wiki_pdf(page_name=None, route=None, lang="en"):
+@rate_limit(limit=60, seconds=60)
+def download_wiki_pdf(page_name: str | None = None, route: str | None = None, lang: str = "en"):
     """Legacy download endpoint: streams the latest available PDF. Also queues
     an update when that PDF is older than the current wiki content, so older
     callers still trigger a refresh. New UI uses wiki_pdf.api.get_pdf."""
@@ -1448,8 +1453,15 @@ def download_wiki_pdf(page_name=None, route=None, lang="en"):
 
 
 @frappe.whitelist(allow_guest=True)
-def download_full_wiki_space(wiki_space, lang="en"):
+# Builds (and may translate) a PDF inside the request, so keep it tight.
+@rate_limit(limit=10, seconds=60 * 60)
+def download_full_wiki_space(wiki_space: str, lang: str = "en"):
     """Download entire space by wiki_space route name."""
+    from wiki_pdf.tasks import resolve_lang
+
+    # Only languages we build for: stops guests paying for translation
+    # into arbitrary language codes.
+    lang = resolve_lang(lang)
     try:
         root_name = frappe.get_doc("Wiki Page", {"route": wiki_space}, ignore_permissions=True).name
 
