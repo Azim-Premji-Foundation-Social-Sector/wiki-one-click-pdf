@@ -14,6 +14,12 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 from pypdf import PdfReader, PdfWriter
 
+from wiki_pdf.wiki_pdf.doctype.wiki_pdf_settings.wiki_pdf_settings import (
+    get_provider,
+    get_setting,
+    get_settings_version,
+)
+
 # ─────────────────────────────────────────────────────────────────────────────
 # LANGUAGES
 # ─────────────────────────────────────────────────────────────────────────────
@@ -112,11 +118,10 @@ class GoogleTranslateProvider(Translator):
         from google.api_core.client_options import ClientOptions
         from google.cloud import translate_v2 as translate
 
-        api_key = frappe.conf.get("google_translate_api_key")
+        api_key = get_setting("google_translate_api_key")
         if not api_key:
             raise ValueError(
-                "Google Translate API key not configured. "
-                "Run: bench --site <site> set-config google_translate_api_key <key>"
+                "Google Translate API key not configured. Set it in Wiki PDF Settings."
             )
         self._client = translate.Client(client_options=ClientOptions(api_key=api_key))
 
@@ -242,13 +247,13 @@ class GeminiProvider(_LLMTranslator):
     def __init__(self):
         import google.generativeai as genai
 
-        api_key = frappe.conf.get("gemini_api_key")
+        api_key = get_setting("gemini_api_key")
         if not api_key:
             raise ValueError(
-                "Gemini API key not configured. Run: bench --site <site> set-config gemini_api_key <key>"
+                "Gemini API key not configured. Set it in Wiki PDF Settings."
             )
         genai.configure(api_key=api_key)
-        self._model = genai.GenerativeModel(frappe.conf.get("gemini_model") or "gemini-3.6-flash")
+        self._model = genai.GenerativeModel(get_setting("gemini_model") or "gemini-3.6-flash")
 
     def _call(self, prompt):
         response = self._model.generate_content(
@@ -261,13 +266,13 @@ class ClaudeProvider(_LLMTranslator):
     def __init__(self):
         import anthropic
 
-        api_key = frappe.conf.get("anthropic_api_key")
+        api_key = get_setting("anthropic_api_key")
         if not api_key:
             raise ValueError(
-                "Anthropic API key not configured. Run: bench --site <site> set-config anthropic_api_key <key>"
+                "Anthropic API key not configured. Set it in Wiki PDF Settings."
             )
         self._client = anthropic.Anthropic(api_key=api_key)
-        self._model = frappe.conf.get("claude_model") or "claude-haiku-4-5-20251001"
+        self._model = get_setting("claude_model") or "claude-haiku-4-5-20251001"
 
     def _call(self, prompt):
         # temperature omitted -- the anthropic package installed on this
@@ -288,13 +293,13 @@ class GroqProvider(_LLMTranslator):
     def __init__(self):
         from groq import Groq
 
-        api_key = frappe.conf.get("groq_api_key")
+        api_key = get_setting("groq_api_key")
         if not api_key:
             raise ValueError(
-                "Groq API key not configured. Run: bench --site <site> set-config groq_api_key <key>"
+                "Groq API key not configured. Set it in Wiki PDF Settings."
             )
         self._client = Groq(api_key=api_key)
-        self._model = frappe.conf.get("groq_model") or "llama-3.3-70b-versatile"
+        self._model = get_setting("groq_model") or "llama-3.3-70b-versatile"
 
     def _call(self, prompt):
         response = self._client.chat.completions.create(
@@ -312,10 +317,10 @@ class DeepSeekProvider(_LLMTranslator):
     OpenRouter key (sk-or-...), which is routed through OpenRouter instead."""
 
     def __init__(self):
-        api_key = frappe.conf.get("deepseek_api_key")
+        api_key = get_setting("deepseek_api_key")
         if not api_key:
             raise ValueError(
-                "DeepSeek API key not configured. Run: bench --site <site> set-config deepseek_api_key <key>"
+                "DeepSeek API key not configured. Set it in Wiki PDF Settings."
             )
         self._api_key = api_key
         if api_key.startswith("sk-or-"):
@@ -324,7 +329,7 @@ class DeepSeekProvider(_LLMTranslator):
         else:
             self._url = "https://api.deepseek.com/chat/completions"
             default_model = "deepseek-chat"
-        self._model = frappe.conf.get("deepseek_model") or default_model
+        self._model = get_setting("deepseek_model") or default_model
 
     def _call(self, prompt):
         import requests
@@ -373,20 +378,24 @@ _PROVIDERS = {
 }
 
 _translator_instance = None
-_translator_provider_name = None
+_translator_identity = None
 
 
 def get_translator():
-    """Returns a cached Translator instance for the site-configured provider
-    (wiki_pdf_translation_provider, default "google")."""
-    global _translator_instance, _translator_provider_name
-    provider_name = (frappe.conf.get("wiki_pdf_translation_provider") or "google").lower()
-    if _translator_instance is None or _translator_provider_name != provider_name:
+    """Returns a cached Translator instance for the configured provider
+    (Wiki PDF Settings, else site config wiki_pdf_translation_provider,
+    default "google")."""
+    global _translator_instance, _translator_identity
+    provider_name = get_provider()
+    # Rebuild after the settings are saved, so a new key or model is used
+    # without restarting the workers.
+    identity = (provider_name, get_settings_version())
+    if _translator_instance is None or _translator_identity != identity:
         provider_cls = _PROVIDERS.get(provider_name)
         if not provider_cls:
             frappe.throw(f"Unknown wiki_pdf_translation_provider: {provider_name!r}")
         _translator_instance = provider_cls()
-        _translator_provider_name = provider_name
+        _translator_identity = identity
     return _translator_instance
 
 

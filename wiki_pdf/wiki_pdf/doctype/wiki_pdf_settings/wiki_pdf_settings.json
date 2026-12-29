@@ -1,0 +1,136 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:30:00.000000",
+ "description": "Translation provider, API keys and models for the Wiki PDF builds.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_provider",
+  "wiki_pdf_translation_provider",
+  "section_keys",
+  "deepseek_api_key",
+  "google_translate_api_key",
+  "gemini_api_key",
+  "column_break_keys",
+  "anthropic_api_key",
+  "groq_api_key",
+  "section_models",
+  "deepseek_model",
+  "gemini_model",
+  "column_break_models",
+  "claude_model",
+  "groq_model"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_provider",
+   "fieldtype": "Section Break",
+   "label": "Translation"
+  },
+  {
+   "fieldname": "wiki_pdf_translation_provider",
+   "fieldtype": "Select",
+   "label": "Translation Provider",
+   "options": "\ngoogle\ndeepseek\ngemini\nclaude\ngroq",
+   "description": "Service that translates the PDFs. Empty: use site config wiki_pdf_translation_provider, else google. Changing it marks every language PDF as outdated."
+  },
+  {
+   "fieldname": "section_keys",
+   "fieldtype": "Section Break",
+   "label": "API Keys",
+   "description": "Stored encrypted and never shown again after saving. Only the selected provider needs a key. An empty key falls back to the same-named site config value."
+  },
+  {
+   "fieldname": "deepseek_api_key",
+   "fieldtype": "Password",
+   "label": "DeepSeek API Key",
+   "length": 500,
+   "description": "A DeepSeek key (sk-...) or an OpenRouter key (sk-or-...)."
+  },
+  {
+   "fieldname": "google_translate_api_key",
+   "fieldtype": "Password",
+   "label": "Google Translate API Key",
+   "length": 500
+  },
+  {
+   "fieldname": "gemini_api_key",
+   "fieldtype": "Password",
+   "label": "Gemini API Key",
+   "length": 500
+  },
+  {
+   "fieldname": "column_break_keys",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "anthropic_api_key",
+   "fieldtype": "Password",
+   "label": "Anthropic (Claude) API Key",
+   "length": 500
+  },
+  {
+   "fieldname": "groq_api_key",
+   "fieldtype": "Password",
+   "label": "Groq API Key",
+   "length": 500
+  },
+  {
+   "fieldname": "section_models",
+   "fieldtype": "Section Break",
+   "label": "Models",
+   "collapsible": 1,
+   "description": "Optional. Leave empty to use each provider's default model. Changing a model marks every language PDF as outdated."
+  },
+  {
+   "fieldname": "deepseek_model",
+   "fieldtype": "Data",
+   "label": "DeepSeek Model",
+   "description": "Default: deepseek-chat (deepseek/deepseek-chat on OpenRouter)."
+  },
+  {
+   "fieldname": "gemini_model",
+   "fieldtype": "Data",
+   "label": "Gemini Model",
+   "description": "Default: gemini-3.6-flash."
+  },
+  {
+   "fieldname": "column_break_models",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "claude_model",
+   "fieldtype": "Data",
+   "label": "Claude Model",
+   "description": "Default: claude-haiku-4-5-20251001."
+  },
+  {
+   "fieldname": "groq_model",
+   "fieldtype": "Data",
+   "label": "Groq Model",
+   "description": "Default: llama-3.3-70b-versatile."
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-29 12:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Wiki PDF",
+ "name": "Wiki PDF Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

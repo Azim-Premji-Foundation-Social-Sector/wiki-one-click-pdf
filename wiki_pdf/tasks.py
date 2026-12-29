@@ -738,8 +738,10 @@ def _cached_entry(cache, by_source_hash, page, source_hash):
 
 
 def _translator_id():
-    provider = (frappe.conf.get("wiki_pdf_translation_provider") or "google").lower()
-    return f"{provider}:{frappe.conf.get(f'{provider}_model') or 'default'}"
+    from wiki_pdf.wiki_pdf.doctype.wiki_pdf_settings.wiki_pdf_settings import get_provider, get_setting
+
+    provider = get_provider()
+    return f"{provider}:{get_setting(f'{provider}_model') or 'default'}"
 
 
 def _translate_label(label, lang_code, labels_cache, stats):
